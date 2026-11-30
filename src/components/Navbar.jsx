@@ -1,8 +1,11 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   Flag,
   Globe,
   GraduationCap,
+  Lock,
+  Shield,
   Sparkles,
 } from 'lucide-react';
 import SchoolLogo from './SchoolLogo';
@@ -50,6 +53,17 @@ export default function Navbar({
               <Globe className="h-3 w-3" />
               <span>Website Sekolah</span>
             </a>
+
+            <span className="text-white/20">|</span>
+
+            <Link
+              to="/admin"
+              className="flex items-center gap-1 text-xs text-amber-300/90 transition hover:text-amber-200 font-semibold"
+              title="Akses Khusus Koordinator & Admin BKK"
+            >
+              <Shield className="h-3.5 w-3.5 text-amber-400" />
+              <span>Login Admin</span>
+            </Link>
           </div>
         </div>
       </div>
@@ -83,8 +97,8 @@ export default function Navbar({
             </span>
           </div>
 
-          {/* Right Status Badge */}
-          <div className="flex items-center gap-2">
+          {/* Right Status Badge & Admin Access */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
                 isRegistrationOpen
@@ -109,6 +123,15 @@ export default function Navbar({
               <GraduationCap className="h-3.5 w-3.5 text-sky-300" />
               <span>Kelas XII</span>
             </div>
+
+            <Link
+              to="/admin"
+              title="Akses Login Pengelola BKK"
+              className="flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 border border-amber-400/30 transition hover:bg-amber-500/30 hover:text-amber-200"
+            >
+              <Lock className="h-3.5 w-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Admin</span>
+            </Link>
           </div>
         </div>
       </nav>

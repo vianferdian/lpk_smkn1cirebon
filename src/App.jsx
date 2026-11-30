@@ -56,11 +56,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavigateToAdmin = () => {
-    navigate('/admin');
-    scrollToTop();
-  };
-
   const handleAdminLogout = () => {
     setIsAdminAuthenticated(false);
     navigate('/');
@@ -315,16 +310,6 @@ export default function App() {
                     <ChevronRight className="h-3 w-3 text-sky-400" />
                     <span>Website SMKN 1 Cirebon</span>
                   </a>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={handleNavigateToAdmin}
-                    className="flex items-center gap-1 text-slate-500 hover:text-slate-300 transition text-left cursor-pointer"
-                  >
-                    <ChevronRight className="h-3 w-3 text-slate-500" />
-                    <span>Portal Admin BKK</span>
-                  </button>
                 </li>
               </ul>
             </div>
