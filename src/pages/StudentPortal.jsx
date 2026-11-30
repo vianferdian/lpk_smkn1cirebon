@@ -430,31 +430,6 @@ export default function StudentPortal({
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
-
-            {/* Quick Demo Helper */}
-            <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
-              <span className="font-semibold text-slate-600">Simulasi Cepat NIS Siswa:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNisInput('23241002');
-                  handleVerifyNis(null, '23241002');
-                }}
-                className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 font-mono font-bold text-[#0284c7] transition hover:bg-sky-100 cursor-pointer"
-              >
-                23241002 (Bagus Setiawan — Belum Memilih)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNisInput('23241001');
-                  handleVerifyNis(null, '23241001');
-                }}
-                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono font-bold text-emerald-700 transition hover:bg-emerald-100 cursor-pointer"
-              >
-                23241001 (Aditya Pratama — Sudah Memilih)
-              </button>
-            </div>
           </section>
         )}
 
