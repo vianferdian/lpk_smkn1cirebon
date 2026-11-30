@@ -89,7 +89,7 @@ export default function OverviewTab({ students, submissions, programs, lpks, maj
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-[#0f172a]">Ringkasan Peminatan BKK</h2>
+        <h2 className="text-xl font-bold text-[#0f172a]">Ringkasan Peminatan Siswa</h2>
         <p className="text-sm text-slate-500">
           Pantau partisipasi siswa kelas XII dan distribusi pilihan jalur kerja/magang Jepang secara real-time.
         </p>

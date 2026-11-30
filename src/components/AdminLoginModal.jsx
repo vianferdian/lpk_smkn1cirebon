@@ -16,7 +16,7 @@ export default function AdminLoginModal({ isOpen, onClose, expectedPassword, onS
       Swal.fire({
         icon: 'error',
         title: 'Password Salah',
-        text: 'Silakan periksa kembali password Admin BKK SMKN 1 Cirebon.',
+        text: 'Silakan periksa kembali password Admin SMKN 1 Cirebon.',
         confirmButtonColor: '#cd6100',
       });
     }
@@ -61,7 +61,7 @@ export default function AdminLoginModal({ isOpen, onClose, expectedPassword, onS
               />
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              Default password simulasi: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">neperbkk2026</code>
+              Kata sandi pengelola: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">admin123</code>
             </p>
           </div>
 

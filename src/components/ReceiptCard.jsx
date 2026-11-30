@@ -122,7 +122,7 @@ export default function ReceiptCard({
         <div className="no-print mx-6 mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
           <Lock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
           <div>
-            <strong>Perhatian:</strong> Peminatan Anda telah terkunci secara permanen dan tidak dapat diedit kembali oleh siswa. Jika ada kekeliruan mendesak, silakan melapor langsung ke Koordinator BKK/Hubin SMKN 1 Cirebon untuk dilakukan verifikasi ulang.
+            <strong>Perhatian:</strong> Peminatan Anda telah terkunci secara permanen dan tidak dapat diedit kembali oleh siswa. Jika ada kekeliruan mendesak, silakan melapor langsung ke Koordinator Program Jepang SMKN 1 Cirebon untuk dilakukan verifikasi ulang.
           </div>
         </div>
 

@@ -545,7 +545,7 @@ export default function ReportsTab({
       </div>
 
       {/* ========================================================= */}
-      {/* LEMBAR TANDA TANGAN FORMAL KEPALA SEKOLAH & BKK (CETAK PDF) */}
+      {/* LEMBAR TANDA TANGAN FORMAL KEPALA SEKOLAH & TIM JEPANG (CETAK PDF) */}
       {/* ========================================================= */}
       <div className="print-only-header mt-10 pt-4 text-xs text-slate-900 border-t border-slate-300">
         <div className="grid grid-cols-2 gap-8 text-center">
@@ -562,9 +562,9 @@ export default function ReportsTab({
               Cirebon,{' '}
               {new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(printedAt)}
             </p>
-            <p className="font-bold">Koordinator Hubin / BKK Program Jepang</p>
+            <p className="font-bold">Koordinator Hubin & Program Jepang</p>
             <div className="h-20" />
-            <p className="font-bold underline">BKK SMKN 1 CIREBON</p>
+            <p className="font-bold underline">TIM PROGRAM JEPANG SMKN 1 CIREBON</p>
             <p className="text-[11px] text-slate-600">NPSN. 20222166</p>
           </div>
         </div>

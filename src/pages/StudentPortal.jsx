@@ -153,7 +153,7 @@ export default function StudentPortal({
       Swal.fire({
         icon: 'warning',
         title: 'Pilihan Telah Terkunci',
-        text: 'Data peminatan Anda sudah tersimpan dan telah dikunci secara permanen. Siswa tidak dapat mengedit pilihan sendiri. Silakan hubungi Koordinator BKK/Hubin jika memerlukan bantuan verifikasi.',
+        text: 'Data peminatan Anda sudah tersimpan dan telah dikunci secara permanen. Siswa tidak dapat mengedit pilihan sendiri. Silakan hubungi Koordinator Program Jepang SMKN 1 Cirebon jika memerlukan bantuan verifikasi.',
         confirmButtonColor: '#0284c7',
       });
       return;
@@ -251,7 +251,7 @@ export default function StudentPortal({
             <SchoolLogo size="sm" />
             <div>
               <p className="text-xs sm:text-sm font-bold text-slate-800">
-                Bursa Kerja Khusus (BKK) SMK Negeri 1 Cirebon
+                SMK Negeri 1 Cirebon • Program Karier & Magang Jepang
               </p>
               <p className="text-[11px] text-slate-500">
                 Jl. Perjuangan By Pass, Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat

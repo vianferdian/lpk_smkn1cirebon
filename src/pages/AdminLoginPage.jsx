@@ -74,7 +74,7 @@ export default function AdminLoginPage({ expectedPassword, onLoginSuccess }) {
 
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span className="hidden sm:inline">Portal Resmi BKK SMKN 1 Cirebon</span>
+          <span className="hidden sm:inline">Portal Resmi SMK Negeri 1 Cirebon</span>
         </div>
       </div>
 
@@ -103,7 +103,7 @@ export default function AdminLoginPage({ expectedPassword, onLoginSuccess }) {
               Login Admin Neper<span className="text-amber-400">Nihon</span>
             </h1>
             <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-              Bursa Kerja Khusus (BKK) SMK Negeri 1 Cirebon
+              Program Karier & Magang Jepang • SMK Negeri 1 Cirebon
             </p>
           </div>
 
@@ -147,7 +147,7 @@ export default function AdminLoginPage({ expectedPassword, onLoginSuccess }) {
           {/* Security Notice */}
           <div className="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-center gap-2 text-xs text-slate-500 text-center">
             <ShieldAlert className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            <span>Akses khusus Koordinator & Staf BKK SMKN 1 Cirebon</span>
+            <span>Akses khusus Koordinator & Staf Program Jepang SMKN 1 Cirebon</span>
           </div>
         </div>
       </div>

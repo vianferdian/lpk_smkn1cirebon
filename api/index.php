@@ -101,7 +101,7 @@ try {
             http_response_code(403);
             echo json_encode([
                 'success' => false,
-                'message' => 'Pilihan peminatan Anda telah tersimpan dan telah dikunci secara permanen. Siswa tidak dapat mengedit pilihan sendiri. Silakan hubungi BKK SMKN 1 Cirebon jika terdapat kendala.',
+                'message' => 'Pilihan peminatan Anda telah tersimpan dan telah dikunci secara permanen. Siswa tidak dapat mengedit pilihan sendiri. Silakan hubungi Koordinator Program Jepang SMKN 1 Cirebon jika terdapat kendala.',
                 'referenceCode' => $existing['referenceCode']
             ]);
             exit;
