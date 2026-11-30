@@ -33,7 +33,8 @@ export default function App() {
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const currentPath = location.pathname.toLowerCase();
-  const isAdminRoute = currentPath.startsWith('/admin');
+  const isAdminRoute =
+    currentPath.startsWith('/masuk-adminlpk') || currentPath.startsWith('/admin');
 
   // Sync initial state from MySQL on mount
   useEffect(() => {
@@ -151,7 +152,7 @@ export default function App() {
         expectedPassword={data.settings.adminPassword}
         onLoginSuccess={() => {
           setIsAdminAuthenticated(true);
-          navigate('/admin');
+          navigate('/masuk-adminlpk');
         }}
       />
     );
