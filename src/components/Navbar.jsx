@@ -1,7 +1,5 @@
 import React from 'react';
 import {
-  Flag,
-  Globe,
   GraduationCap,
   Sparkles,
 } from 'lucide-react';
@@ -9,52 +7,9 @@ import SchoolLogo from './SchoolLogo';
 
 export default function Navbar({
   isRegistrationOpen,
-  academicYear,
 }) {
   return (
     <header className="sticky top-0 z-50 w-full no-print">
-      {/* 1. TOP ANNOUNCEMENT BAR */}
-      <div className="top-info-bar hidden md:block">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="flex items-center gap-1.5 font-semibold text-slate-200 text-xs">
-              <Flag className="h-3.5 w-3.5 text-amber-400" />
-              <span>Portal Resmi Peminatan Karier ke Jepang Khusus Siswa Kelas XII — SMK Negeri 1 Cirebon</span>
-            </span>
-            <span className="text-white/20">|</span>
-            <span className="text-xs text-slate-300">Tahun Ajaran {academicYear || '2026/2027'}</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                isRegistrationOpen
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                  : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isRegistrationOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
-                }`}
-              />
-              <span>{isRegistrationOpen ? 'Pendaftaran Dibuka' : 'Pendaftaran Ditutup'}</span>
-            </span>
-
-            <a
-              href="https://smkn1-cirebon.sch.id"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1 text-xs text-slate-300 transition hover:text-sky-300"
-            >
-              <Globe className="h-3 w-3" />
-              <span>Website Sekolah</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. MAIN NAVBAR */}
       <nav className="navbar-glass">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 h-16">
           {/* Brand Logo & Name */}
