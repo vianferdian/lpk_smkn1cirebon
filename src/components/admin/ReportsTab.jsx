@@ -33,22 +33,26 @@ export default function ReportsTab({
 
   const joinedRows = useMemo(() => {
     const studentMap = new Map(students.map((s) => [s.id, s]));
+    const studentByNis = new Map(students.map((s) => [String(s.nis).trim(), s]));
     const programMap = new Map(programs.map((p) => [p.id, p]));
     const lpkMap = new Map(lpks.map((l) => [l.id, l]));
 
     return submissions
       .map((sub) => {
-        const stu = studentMap.get(sub.studentId) || {
-          nis: sub.nis,
-          name: '(Siswa Dihapus)',
-          className: '-',
-          majorCode: '-',
-          status: 'aktif',
-        };
+        const stu =
+          studentMap.get(sub.studentId) ||
+          studentByNis.get(String(sub.nis).trim()) || {
+            nis: sub.nis,
+            name: '(Siswa Dihapus)',
+            className: '-',
+            majorCode: '-',
+            status: 'aktif',
+          };
         const prog = programMap.get(sub.programId);
         const lpk = lpkMap.get(sub.lpkId);
         return {
           ...sub,
+          name: stu.name,
           studentName: stu.name,
           className: stu.className,
           majorCode: stu.majorCode,

@@ -80,11 +80,12 @@ export function exportSubmissionsToPdf(rows, filterInfo = {}, filenamePrefix = '
   // 3. TABEL DATA MENGGUNAKAN AUTOTABLE
   // -------------------------------------------------------------
   const tableData = rows.map((row, idx) => {
+    const studentName = row.studentName || row.name || row.student?.name || '-';
     const lpkDisplay = row.lpkCity ? `${row.lpkName} (${row.lpkCity})` : row.lpkName || '-';
     return [
       idx + 1,
       row.nis || '-',
-      row.name || '-',
+      studentName,
       row.className || '-',
       row.majorCode || '-',
       row.programCode || row.programId || '-',
