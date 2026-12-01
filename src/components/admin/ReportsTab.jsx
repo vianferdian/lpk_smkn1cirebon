@@ -4,16 +4,16 @@ import {
   Compass,
   Download,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
-  Printer,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { exportSubmissionsToExcel, exportSubmissionsToCsvClean } from '../../utils/excelExport';
+import { exportSubmissionsToPdf } from '../../utils/pdfExport';
 import { formatDateTimeID } from '../../utils/storage';
-import SchoolLogo from '../SchoolLogo';
 
 export default function ReportsTab({
   students,
@@ -29,7 +29,6 @@ export default function ReportsTab({
   const [filterProgram, setFilterProgram] = useState('ALL');
   const [filterLpk, setFilterLpk] = useState('ALL');
   const [recapCategory, setRecapCategory] = useState('program'); // 'program' | 'lpk' | 'major'
-  const [printedAt, setPrintedAt] = useState(() => new Date());
   const [showExportModal, setShowExportModal] = useState(false);
 
   const joinedRows = useMemo(() => {
@@ -180,74 +179,35 @@ export default function ReportsTab({
     setShowExportModal(false);
   };
 
-  const handlePrintPdf = () => {
+  const handleExportPdf = () => {
     if (filteredRows.length === 0) {
       Swal.fire({
         icon: 'info',
         title: 'Tidak Ada Data',
-        text: 'Tidak ada data peminatan untuk dicetak ke PDF.',
+        text: 'Tidak ada data peminatan untuk diekspor ke PDF sesuai filter saat ini.',
         confirmButtonColor: '#0284c7',
       });
       return;
     }
     setShowExportModal(false);
-    setPrintedAt(new Date());
-    setTimeout(() => window.print(), 80);
+    exportSubmissionsToPdf(filteredRows, {
+      major: filterMajor !== 'ALL' ? filterMajor : 'Semua Jurusan',
+      className: filterClass !== 'ALL' ? filterClass : 'Semua Kelas',
+      program: filterProgram !== 'ALL' ? filterProgram : 'Semua Jalur',
+    });
+    Swal.fire({
+      icon: 'success',
+      title: 'Berkas PDF Berhasil Diunduh!',
+      text: `${filteredRows.length} data peminatan siswa telah diekspor ke file .pdf resmi.`,
+      timer: 1800,
+      showConfirmButton: false,
+    });
   };
 
   const activeRecapList = categoryRecaps[recapCategory] || [];
 
   return (
     <div className="space-y-6">
-      {/* ========================================================= */}
-      {/* KOP SURAT RESMI DINAS & SEKOLAH UNTUK CETAK PDF */}
-      {/* ========================================================= */}
-      <div className="print-only-header mb-6 pb-2">
-        <div className="flex items-center gap-4 border-b-4 border-double border-slate-900 pb-3">
-          <div className="shrink-0">
-            <SchoolLogo size="lg" />
-          </div>
-          <div className="flex-1 text-center">
-            <p className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">
-              PEMERINTAH DAERAH PROVINSI JAWA BARAT
-            </p>
-            <p className="text-xs font-bold tracking-wider text-slate-800 uppercase">
-              DINAS PENDIDIKAN • CABANG DINAS PENDIDIKAN WILAYAH X
-            </p>
-            <h1 className="text-base font-black tracking-tight text-slate-950 uppercase sm:text-lg">
-              SEKOLAH MENENGAH KEJURUAN NEGERI 1 CIREBON
-            </h1>
-            <p className="text-[10px] text-slate-600 leading-snug">
-              Jl. Perjuangan By Pass, Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45132
-              <br />
-              Telp: (0231) 480202 • Laman: https://smkn1-cirebon.sch.id • Pos-el: info@smkn1-cirebon.sch.id
-            </p>
-          </div>
-        </div>
-
-        {/* Judul Laporan Cetak */}
-        <div className="mt-4 text-center">
-          <h2 className="text-sm font-black uppercase text-slate-900 underline underline-offset-4">
-            REKAPITULASI HASIL PEMINATAN JALUR KERJA & MAGANG KE JEPANG (SO, TG, IM JAPAN)
-          </h2>
-          <p className="mt-1 text-xs text-slate-600 font-semibold">
-            SISWA KELAS XII • TAHUN AJARAN 2026/2027
-          </p>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600 border-b border-slate-300 pb-1.5">
-            <span>
-              <strong>Total Data:</strong> {filteredRows.length} Siswa
-            </span>
-            <span>
-              <strong>Filter:</strong> Jurusan ({filterMajor}) • Kelas ({filterClass}) • Jalur ({filterProgram})
-            </span>
-            <span>
-              <strong>Tanggal Cetak:</strong>{' '}
-              {new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short' }).format(printedAt)}
-            </span>
-          </div>
-        </div>
-      </div>
-
       {/* ========================================================= */}
       {/* PAGE HEADER & DEDICATED EXPORT ACTIONS (SCREEN VIEW) */}
       {/* ========================================================= */}
@@ -273,7 +233,7 @@ export default function ReportsTab({
             className="btn-portal-warning inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold shadow-md hover:scale-105 transition cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            <span>Export & Cetak Laporan</span>
+            <span>Export Laporan</span>
           </button>
 
           {/* Quick Direct Excel Button */}
@@ -287,15 +247,15 @@ export default function ReportsTab({
             <span className="hidden sm:inline">Excel (.xlsx)</span>
           </button>
 
-          {/* Quick Direct Print PDF Button */}
+          {/* Quick Direct PDF Button */}
           <button
             type="button"
-            onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-700 shadow-xs hover:bg-slate-50 transition cursor-pointer"
-            title="Cetak langsung ke PDF dengan kop surat resmi"
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-rose-700 shadow-xs hover:bg-rose-100 transition cursor-pointer"
+            title="Download langsung berkas dokumen PDF resmi"
           >
-            <Printer className="h-4 w-4 text-[#0284c7]" />
-            <span className="hidden sm:inline">Cetak PDF</span>
+            <FileText className="h-4 w-4 text-rose-600" />
+            <span className="hidden sm:inline">PDF (.pdf)</span>
           </button>
         </div>
       </div>
@@ -545,33 +505,7 @@ export default function ReportsTab({
       </div>
 
       {/* ========================================================= */}
-      {/* LEMBAR TANDA TANGAN FORMAL KEPALA SEKOLAH & TIM JEPANG (CETAK PDF) */}
-      {/* ========================================================= */}
-      <div className="print-only-header mt-10 pt-4 text-xs text-slate-900 border-t border-slate-300">
-        <div className="grid grid-cols-2 gap-8 text-center">
-          <div>
-            <p>Mengetahui,</p>
-            <p className="font-bold">Kepala SMK Negeri 1 Cirebon</p>
-            <div className="h-20" />
-            <p className="font-bold underline">H. ARIEF ADITYA, S.Pd., M.M.</p>
-            <p className="text-[11px] text-slate-600">NIP. 19740512 199903 1 004</p>
-          </div>
-
-          <div>
-            <p>
-              Cirebon,{' '}
-              {new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(printedAt)}
-            </p>
-            <p className="font-bold">Koordinator Hubin & Program Jepang</p>
-            <div className="h-20" />
-            <p className="font-bold underline">TIM PROGRAM JEPANG SMKN 1 CIREBON</p>
-            <p className="text-[11px] text-slate-600">NPSN. 20222166</p>
-          </div>
-        </div>
-      </div>
-
-      {/* ========================================================= */}
-      {/* MODAL EXPORT & CETAK LAPORAN TERPADU */}
+      {/* MODAL EXPORT LAPORAN TERPADU */}
       {/* ========================================================= */}
       {showExportModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
@@ -582,7 +516,7 @@ export default function ReportsTab({
                 <Download className="h-5 w-5 text-[#0284c7]" />
                 <div>
                   <h3 className="font-bold text-[#0f172a] text-base">
-                    Export & Cetak Laporan Peminatan
+                    Export Dokumen Laporan Peminatan
                   </h3>
                   <p className="text-xs text-slate-500">
                     Pilih format dokumen resmi untuk pengarsipan sekolah
@@ -637,7 +571,7 @@ export default function ReportsTab({
                         Microsoft Excel (.xlsx)
                       </h4>
                       <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
-                        Rekomendasi
+                        Spreadsheet
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -646,25 +580,25 @@ export default function ReportsTab({
                   </div>
                 </div>
 
-                {/* 2. PDF / Print Card */}
+                {/* 2. PDF Document Card */}
                 <div
-                  onClick={handlePrintPdf}
-                  className="flex items-start gap-3.5 rounded-2xl border-2 border-slate-200 p-4 transition hover:border-[#0284c7] hover:bg-sky-50/30 cursor-pointer group"
+                  onClick={handleExportPdf}
+                  className="flex items-start gap-3.5 rounded-2xl border-2 border-slate-200 p-4 transition hover:border-rose-400 hover:bg-rose-50/30 cursor-pointer group"
                 >
-                  <div className="rounded-2xl bg-sky-100 p-3 text-[#0284c7] group-hover:scale-105 transition">
-                    <Printer className="h-6 w-6" />
+                  <div className="rounded-2xl bg-rose-100 p-3 text-rose-600 group-hover:scale-105 transition">
+                    <FileText className="h-6 w-6" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
                       <h4 className="font-bold text-slate-900 text-sm">
-                        Dokumen PDF / Cetak Resmi
+                        Dokumen PDF Resmi (.pdf)
                       </h4>
-                      <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
-                        Kop Resmi
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-800">
+                        Download PDF
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Format dokumen A4 formal lengkap dengan Kop Surat Dinas Pendidikan SMKN 1 Cirebon & lembar tanda tangan pimpinan.
+                      Dokumen PDF asli berformat A4 Landscape dengan tabel data rapi, nomor halaman, dan Kop Surat SMKN 1 Cirebon.
                     </p>
                   </div>
                 </div>
