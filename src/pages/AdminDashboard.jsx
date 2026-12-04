@@ -111,7 +111,21 @@ export default function AdminDashboard({
   onResetDatabase,
   onLogout,
 }) {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTabState] = useState(() => {
+    try {
+      return sessionStorage.getItem('nepernihon_admin_tab_v1') || 'overview';
+    } catch {
+      return 'overview';
+    }
+  });
+  const setActiveTab = (tab) => {
+    try {
+      sessionStorage.setItem('nepernihon_admin_tab_v1', tab);
+    } catch {
+      // ignore
+    }
+    setActiveTabState(tab);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleResetDemo = async () => {

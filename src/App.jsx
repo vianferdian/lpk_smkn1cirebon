@@ -28,12 +28,20 @@ import {
 } from './utils/storage';
 import Swal from 'sweetalert2';
 
+const ADMIN_AUTH_KEY = 'nepernihon_admin_auth_v1';
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
   const [data, setData] = useState(() => loadInitialDatabase());
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
+    try {
+      return localStorage.getItem(ADMIN_AUTH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const currentPath = location.pathname.toLowerCase();
@@ -62,6 +70,12 @@ export default function App() {
   };
 
   const handleAdminLogout = () => {
+    try {
+      localStorage.removeItem(ADMIN_AUTH_KEY);
+      sessionStorage.removeItem('nepernihon_admin_tab_v1');
+    } catch {
+      // ignore
+    }
     setIsAdminAuthenticated(false);
     navigate('/');
     scrollToTop();
@@ -241,6 +255,11 @@ export default function App() {
       <AdminLoginPage
         expectedPassword={data.settings.adminPassword}
         onLoginSuccess={() => {
+          try {
+            localStorage.setItem(ADMIN_AUTH_KEY, '1');
+          } catch {
+            // ignore
+          }
           setIsAdminAuthenticated(true);
           fetchDatabaseFromMySQL().then((res) => {
             if (res && res.data) setData(res.data);
