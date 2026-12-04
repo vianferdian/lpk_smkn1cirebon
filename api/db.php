@@ -4,33 +4,48 @@ header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, DELETE');
 header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
 
+// Default local Laragon credentials
 $host = '127.0.0.1';
 $port = 3306;
 $dbName = 'lpk_jepang_smkn1';
 $user = 'root';
 $pass = '';
 
+// Optional production override (e.g. for aaPanel) so git pull doesn't overwrite server credentials
+if (file_exists(__DIR__ . '/config.php')) {
+    require __DIR__ . '/config.php';
+}
+
 try {
-    // 1. First ensure database exists
-    $pdoRoot = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $user, $pass, [
+    $pdoOptions = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $pdoRoot->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+    ];
 
-    // 2. Connect to the database
-    $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbName;charset=utf8mb4", $user, $pass, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    // 1. Connect directly to the target database first (compatible with aaPanel MySQL users)
+    try {
+        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbName;charset=utf8mb4", $user, $pass, $pdoOptions);
+    } catch (PDOException $connectEx) {
+        // Error 1049 = Unknown database -> try creating it (for local Laragon/root setup)
+        if ((int)$connectEx->getCode() === 1049 || str_contains($connectEx->getMessage(), '1049')) {
+            $pdoRoot = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $user, $pass, $pdoOptions);
+            $pdoRoot->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+            $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbName;charset=utf8mb4", $user, $pass, $pdoOptions);
+        } else {
+            throw $connectEx;
+        }
+    }
 
-    // 3. Ensure tables exist
+    // 2. Ensure tables exist
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS majors (
             id VARCHAR(50) PRIMARY KEY,
@@ -86,7 +101,7 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     ");
 
-    // 4. Check if empty and seed initial data
+    // 3. Check if empty (first-time setup only) and seed initial data
     $stmt = $pdo->query("SELECT COUNT(*) AS cnt FROM majors");
     $majorsCount = (int)$stmt->fetchColumn();
 
@@ -195,6 +210,6 @@ try {
 
 } catch (PDOException $e) {
     http_response_code(500);
-    echo json_encode(['error' => 'Database connection failed: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => 'Database connection failed: ' . $e->getMessage()]);
     exit;
 }

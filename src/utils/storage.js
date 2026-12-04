@@ -16,10 +16,16 @@ const STORAGE_KEYS = {
   settings: 'nepernihon_settings_v1',
 };
 
-// API Endpoint configuration for Laragon MySQL Backend
-export const API_BASE_URL = window.location.port === '5173'
-  ? 'http://localhost/lpk/api/index.php'
-  : '/lpk/api/index.php';
+// Automatically resolves API endpoint for Vite dev proxy, aaPanel root domain, and Laragon subfolder
+function resolveApiBaseUrl() {
+  if (typeof window === 'undefined') return '/api/index.php';
+  if (window.location.pathname.startsWith('/lpk/')) {
+    return '/lpk/api/index.php';
+  }
+  return '/api/index.php';
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 function readCollection(key, fallback) {
   try {
@@ -38,7 +44,7 @@ function writeCollection(key, data) {
   try {
     localStorage.setItem(key, JSON.stringify(data));
   } catch {
-    // ignore
+    // ignore storage quota errors
   }
   return data;
 }
@@ -54,17 +60,56 @@ export function loadInitialDatabase() {
   };
 }
 
+async function postApi(action, payload = {}) {
+  try {
+    const res = await fetch(`${API_BASE_URL}?action=${encodeURIComponent(action)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(payload),
+    });
+
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return {
+        success: false,
+        message: `Respon server tidak valid (HTTP ${res.status}). Pastikan API PHP & MySQL aktif di ${API_BASE_URL}.`,
+      };
+    }
+
+    if (!res.ok || !json?.success) {
+      return {
+        success: false,
+        message: json?.message || json?.error || `Gagal menghubungi server (HTTP ${res.status}).`,
+        ...json,
+      };
+    }
+
+    return json;
+  } catch (err) {
+    return {
+      success: false,
+      offline: true,
+      message: `Gagal terhubung ke database MySQL (${err.message}). Pastikan layanan Apache/Nginx & MySQL aktif.`,
+    };
+  }
+}
+
 // -----------------------------------------------------------------
 // ASYNC MYSQL API SERVICE
 // -----------------------------------------------------------------
 
 export async function fetchDatabaseFromMySQL() {
   try {
-    const res = await fetch(`${API_BASE_URL}?action=get_data`);
+    const res = await fetch(`${API_BASE_URL}?action=get_data&_t=${Date.now()}`, {
+      cache: 'no-store',
+    });
     if (!res.ok) throw new Error(`HTTP error ${res.status}`);
     const json = await res.json();
     if (json.success && json.data) {
-      // Sync local cache
       writeCollection(STORAGE_KEYS.majors, json.data.majors);
       writeCollection(STORAGE_KEYS.programs, json.data.programs);
       writeCollection(STORAGE_KEYS.lpks, json.data.lpks);
@@ -80,139 +125,92 @@ export async function fetchDatabaseFromMySQL() {
 }
 
 export async function saveSubmissionToMySQL(submission) {
-  writeCollection(STORAGE_KEYS.submissions, [
-    submission,
-    ...readCollection(STORAGE_KEYS.submissions, []).filter((s) => s.id !== submission.id),
-  ]);
+  const json = await postApi('save_submission', submission);
+  if (!json.success) return json;
 
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_submission`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(submission),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      return {
-        success: false,
-        message: json.message || 'Gagal menyimpan peminatan ke database MySQL.',
-      };
-    }
-    return { success: true, submission: json.submission, message: json.message };
-  } catch (err) {
-    console.warn('[NeperNihon] Gagal simpan ke MySQL:', err.message);
-    return { success: true, submission, offline: true };
-  }
+  const saved = json.submission || submission;
+  writeCollection(STORAGE_KEYS.submissions, [
+    saved,
+    ...readCollection(STORAGE_KEYS.submissions, []).filter((s) => s.id !== saved.id),
+  ]);
+  return { success: true, submission: saved, message: json.message };
 }
 
 export async function resetSubmissionInMySQL(submissionId) {
-  const current = readCollection(STORAGE_KEYS.submissions, []);
-  writeCollection(
-    STORAGE_KEYS.submissions,
-    current.filter((s) => s.id !== submissionId)
-  );
-
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=reset_submission`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ submissionId }),
-    });
-    return await res.json();
-  } catch (err) {
-    console.warn('[NeperNihon] Gagal reset di MySQL:', err.message);
-    return { success: true, offline: true };
+  const json = await postApi('reset_submission', { submissionId });
+  if (json.success) {
+    const current = readCollection(STORAGE_KEYS.submissions, []);
+    writeCollection(
+      STORAGE_KEYS.submissions,
+      current.filter((s) => s.id !== submissionId)
+    );
   }
+  return json;
+}
+
+export async function saveStudentToMySQL(student) {
+  return postApi('save_student', { student });
+}
+
+export async function deleteStudentsFromMySQL(ids) {
+  return postApi('delete_students', { ids });
+}
+
+export async function importStudentsToMySQL(students) {
+  return postApi('import_students', { students });
 }
 
 export async function saveStudentsToMySQL(students) {
-  writeCollection(STORAGE_KEYS.students, students);
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_students`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ students }),
-    });
-    return await res.json();
-  } catch (err) {
-    console.warn('[NeperNihon] Gagal simpan siswa ke MySQL:', err.message);
-    return { success: true, offline: true };
+  const json = await postApi('save_students', { students });
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.students, students);
   }
+  return json;
 }
 
 export async function saveLpksToMySQL(lpks) {
-  writeCollection(STORAGE_KEYS.lpks, lpks);
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_lpks`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lpks }),
-    });
-    return await res.json();
-  } catch {
-    return { success: true, offline: true };
+  const json = await postApi('save_lpks', { lpks });
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.lpks, lpks);
   }
+  return json;
 }
 
 export async function saveProgramsToMySQL(programs) {
-  writeCollection(STORAGE_KEYS.programs, programs);
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_programs`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ programs }),
-    });
-    return await res.json();
-  } catch {
-    return { success: true, offline: true };
+  const json = await postApi('save_programs', { programs });
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.programs, programs);
   }
+  return json;
 }
 
 export async function saveMajorsToMySQL(majors) {
-  writeCollection(STORAGE_KEYS.majors, majors);
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_majors`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ majors }),
-    });
-    return await res.json();
-  } catch {
-    return { success: true, offline: true };
+  const json = await postApi('save_majors', { majors });
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.majors, majors);
   }
+  return json;
 }
 
 export async function saveSettingsToMySQL(settings) {
-  writeCollection(STORAGE_KEYS.settings, settings);
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=save_settings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings }),
-    });
-    return await res.json();
-  } catch {
-    return { success: true, offline: true };
+  const json = await postApi('save_settings', { settings });
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.settings, settings);
   }
+  return json;
 }
 
 export async function resetAllInMySQL() {
-  writeCollection(STORAGE_KEYS.majors, DEFAULT_MAJORS);
-  writeCollection(STORAGE_KEYS.programs, DEFAULT_PROGRAMS);
-  writeCollection(STORAGE_KEYS.lpks, DEFAULT_LPKS);
-  writeCollection(STORAGE_KEYS.students, DEFAULT_STUDENTS);
-  writeCollection(STORAGE_KEYS.submissions, DEFAULT_SUBMISSIONS);
-  writeCollection(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
-
-  try {
-    const res = await fetch(`${API_BASE_URL}?action=reset_database`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return await res.json();
-  } catch {
-    return { success: true, offline: true };
+  const json = await postApi('reset_database');
+  if (json.success) {
+    writeCollection(STORAGE_KEYS.majors, DEFAULT_MAJORS);
+    writeCollection(STORAGE_KEYS.programs, DEFAULT_PROGRAMS);
+    writeCollection(STORAGE_KEYS.lpks, DEFAULT_LPKS);
+    writeCollection(STORAGE_KEYS.students, DEFAULT_STUDENTS);
+    writeCollection(STORAGE_KEYS.submissions, DEFAULT_SUBMISSIONS);
+    writeCollection(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
   }
+  return json;
 }
 
 export const db = {

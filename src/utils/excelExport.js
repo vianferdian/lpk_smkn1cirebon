@@ -87,6 +87,114 @@ export function exportSubmissionsToExcel(rows, filters = {}, filenamePrefix = 'L
 }
 
 /**
+ * Exports students who have NOT submitted their interest form yet to Excel (.xlsx)
+ * with a clean student list sheet and a summary breakdown sheet.
+ */
+export function exportUnsubmittedStudentsToExcel(
+  unsubmittedRows,
+  { totalStudents = 0, totalSubmitted = 0, majors = [] } = {},
+  filenamePrefix = 'Rekap_Belum_Mengisi_NeperNihon'
+) {
+  const wb = XLSX.utils.book_new();
+  const majorMap = new Map(majors.map((m) => [m.code, m.name]));
+
+  // Sort cleanly by Class then Name
+  const sortedRows = [...unsubmittedRows].sort((a, b) => {
+    const classCmp = String(a.className || '').localeCompare(String(b.className || ''), 'id');
+    if (classCmp !== 0) return classCmp;
+    return String(a.name || '').localeCompare(String(b.name || ''), 'id');
+  });
+
+  // 1. Main Data Sheet: Belum_Mengisi
+  const dataRows = [
+    [
+      'No',
+      'NIS',
+      'Nama Lengkap Siswa',
+      'Kelas',
+      'Kode Jurusan',
+      'Kompetensi Keahlian',
+      'Status Peminatan',
+    ],
+    ...sortedRows.map((stu, idx) => [
+      idx + 1,
+      stu.nis || '-',
+      stu.name || '-',
+      stu.className || '-',
+      stu.majorCode || '-',
+      majorMap.get(stu.majorCode) || stu.majorCode || '-',
+      'Belum Mengisi Peminatan',
+    ]),
+  ];
+
+  const wsData = XLSX.utils.aoa_to_sheet(dataRows);
+  wsData['!cols'] = [
+    { wch: 6 },  // No
+    { wch: 15 }, // NIS
+    { wch: 30 }, // Nama Lengkap Siswa
+    { wch: 15 }, // Kelas
+    { wch: 14 }, // Kode Jurusan
+    { wch: 38 }, // Kompetensi Keahlian
+    { wch: 24 }, // Status Peminatan
+  ];
+
+  XLSX.utils.book_append_sheet(wb, wsData, 'Belum_Mengisi');
+
+  // 2. Summary Sheet: Ringkasan_Belum_Mengisi
+  const totalUnsubmitted = sortedRows.length;
+  const baseTotal = totalStudents > 0 ? totalStudents : totalSubmitted + totalUnsubmitted;
+
+  // Group counts per class
+  const classCounts = new Map();
+  sortedRows.forEach((stu) => {
+    const cls = stu.className || '-';
+    classCounts.set(cls, (classCounts.get(cls) || 0) + 1);
+  });
+
+  // Group counts per major
+  const majorCounts = new Map();
+  sortedRows.forEach((stu) => {
+    const maj = stu.majorCode || '-';
+    majorCounts.set(maj, (majorCounts.get(maj) || 0) + 1);
+  });
+
+  const summaryData = [
+    ['REKAPITULASI SISWA KELAS XII BELUM MENGISI PEMINATAN JEPANG'],
+    ['SMK NEGERI 1 CIREBON — TAHUN AJARAN 2026/2027'],
+    [],
+    ['Tanggal Export', new Date().toLocaleDateString('id-ID', { dateStyle: 'full' })],
+    ['Total Siswa Kelas XII', baseTotal],
+    ['Sudah Mengisi Peminatan', totalSubmitted],
+    ['Belum Mengisi (Sesuai Filter)', totalUnsubmitted],
+    [
+      'Persentase Belum Mengisi',
+      baseTotal > 0 ? `${Math.round((totalUnsubmitted / baseTotal) * 100)}%` : '0%',
+    ],
+    [],
+    ['REKAP BELUM MENGISI PER JURUSAN', 'Jumlah Siswa'],
+    ...Array.from(majorCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'id'))
+      .map(([code, cnt]) => [
+        majorMap.has(code) ? `${code} — ${majorMap.get(code)}` : code,
+        cnt,
+      ]),
+    [],
+    ['REKAP BELUM MENGISI PER KELAS', 'Jumlah Siswa'],
+    ...Array.from(classCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'id'))
+      .map(([cls, cnt]) => [cls, cnt]),
+  ];
+
+  const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+  wsSummary['!cols'] = [{ wch: 44 }, { wch: 18 }];
+
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'Ringkasan_Belum_Mengisi');
+
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `${filenamePrefix}_${dateStamp}.xlsx`);
+}
+
+/**
  * Exports submissions to CSV with UTF-8 BOM
  */
 export function exportSubmissionsToCsvClean(rows, filenamePrefix = 'Laporan_Peminatan_NeperNihon') {

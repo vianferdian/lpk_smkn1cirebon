@@ -178,14 +178,151 @@ try {
     }
 
     // -------------------------------------------------------------
-    // SAVE ALL STUDENTS (BULK IMPORT / UPDATE)
+    // SAVE SINGLE STUDENT (ADD OR EDIT)
     // -------------------------------------------------------------
-    if ($action === 'save_students' && $method === 'POST') {
+    if ($action === 'save_student' && $method === 'POST') {
         $body = getJsonInput();
-        $students = $body['students'] ?? $body;
-        if (!is_array($students)) {
+        $student = $body['student'] ?? $body;
+
+        $id = trim($student['id'] ?? '');
+        $nis = trim((string)($student['nis'] ?? ''));
+        $name = trim((string)($student['name'] ?? ''));
+        $className = trim((string)($student['className'] ?? ''));
+        $majorCode = trim((string)($student['majorCode'] ?? ''));
+        $status = trim((string)($student['status'] ?? 'aktif'));
+
+        if ($nis === '' || $name === '' || $className === '') {
             http_response_code(400);
-            echo json_encode(['success' => false, 'message' => 'Format data siswa tidak valid.']);
+            echo json_encode(['success' => false, 'message' => 'NIS, Nama Lengkap, dan Kelas wajib diisi.']);
+            exit;
+        }
+
+        if ($id === '') {
+            $id = 'stu-' . round(microtime(true) * 1000) . '-' . rand(100, 999);
+        }
+
+        // Check duplicate NIS owned by another student ID
+        $dupStmt = $pdo->prepare("SELECT id, name FROM students WHERE nis = :nis AND id != :id LIMIT 1");
+        $dupStmt->execute(['nis' => $nis, 'id' => $id]);
+        $dup = $dupStmt->fetch();
+        if ($dup) {
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'message' => "NIS {$nis} sudah terdaftar atas nama {$dup['name']}."
+            ]);
+            exit;
+        }
+
+        $pdo->beginTransaction();
+
+        // Check if editing existing student by ID
+        $existStmt = $pdo->prepare("SELECT id, nis FROM students WHERE id = :id LIMIT 1");
+        $existStmt->execute(['id' => $id]);
+        $existing = $existStmt->fetch();
+
+        if ($existing) {
+            $upd = $pdo->prepare("
+                UPDATE students
+                SET nis = :nis, name = :name, className = :className, majorCode = :majorCode, status = :status
+                WHERE id = :id
+            ");
+            $upd->execute([
+                'id' => $id,
+                'nis' => $nis,
+                'name' => $name,
+                'className' => $className,
+                'majorCode' => $majorCode,
+                'status' => $status,
+            ]);
+
+            // Keep submissions.nis synchronized if NIS was updated
+            if ($existing['nis'] !== $nis) {
+                $updSub = $pdo->prepare("UPDATE submissions SET nis = :nis WHERE studentId = :id");
+                $updSub->execute(['nis' => $nis, 'id' => $id]);
+            }
+        } else {
+            $ins = $pdo->prepare("
+                INSERT INTO students (id, nis, name, className, majorCode, status)
+                VALUES (:id, :nis, :name, :className, :majorCode, :status)
+            ");
+            $ins->execute([
+                'id' => $id,
+                'nis' => $nis,
+                'name' => $name,
+                'className' => $className,
+                'majorCode' => $majorCode,
+                'status' => $status,
+            ]);
+        }
+
+        $pdo->commit();
+
+        echo json_encode([
+            'success' => true,
+            'message' => $existing ? 'Data siswa berhasil diperbarui di MySQL.' : 'Data siswa baru berhasil disimpan ke MySQL.',
+            'student' => [
+                'id' => $id,
+                'nis' => $nis,
+                'name' => $name,
+                'className' => $className,
+                'majorCode' => $majorCode,
+                'status' => $status,
+            ]
+        ]);
+        exit;
+    }
+
+    // -------------------------------------------------------------
+    // DELETE ONE OR MULTIPLE STUDENTS BY IDs
+    // -------------------------------------------------------------
+    if ($action === 'delete_students' && $method === 'POST') {
+        $body = getJsonInput();
+        $ids = $body['ids'] ?? [];
+        if (!is_array($ids) || count($ids) === 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Tidak ada siswa yang dipilih untuk dihapus.']);
+            exit;
+        }
+
+        $cleanIds = array_values(array_unique(array_filter(array_map('strval', $ids))));
+        if (count($cleanIds) === 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'ID siswa tidak valid.']);
+            exit;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+
+        $pdo->beginTransaction();
+
+        // Also remove any submissions belonging to deleted students to avoid orphan records
+        $delSub = $pdo->prepare("DELETE FROM submissions WHERE studentId IN ($placeholders)");
+        $delSub->execute($cleanIds);
+
+        $delStu = $pdo->prepare("DELETE FROM students WHERE id IN ($placeholders)");
+        $delStu->execute($cleanIds);
+        $deletedCount = $delStu->rowCount();
+
+        $pdo->commit();
+
+        echo json_encode([
+            'success' => true,
+            'deletedCount' => $deletedCount,
+            'message' => "{$deletedCount} data siswa berhasil dihapus secara permanen dari MySQL."
+        ]);
+        exit;
+    }
+
+    // -------------------------------------------------------------
+    // IMPORT STUDENTS (BULK INSERT / UPSERT NEW ROWS ONLY)
+    // -------------------------------------------------------------
+    if ($action === 'import_students' && $method === 'POST') {
+        $body = getJsonInput();
+        $students = $body['students'] ?? [];
+        if (!is_array($students) || count($students) === 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Tidak ada data siswa yang diimpor.']);
             exit;
         }
 
@@ -200,21 +337,98 @@ try {
                 status = VALUES(status)
         ");
 
+        $inserted = 0;
         foreach ($students as $s) {
-            if (empty($s['nis'])) continue;
-            $id = !empty($s['id']) ? $s['id'] : ('stu-' . round(microtime(true) * 1000) . '-' . rand(100, 999));
+            $nis = trim((string)($s['nis'] ?? ''));
+            if ($nis === '') continue;
+            $id = !empty($s['id']) ? trim((string)$s['id']) : ('stu-' . round(microtime(true) * 1000) . '-' . rand(100, 999));
             $upsert->execute([
                 'id' => $id,
-                'nis' => trim($s['nis']),
-                'name' => trim($s['name'] ?? ''),
-                'className' => trim($s['className'] ?? ''),
-                'majorCode' => trim($s['majorCode'] ?? ''),
-                'status' => trim($s['status'] ?? 'aktif'),
+                'nis' => $nis,
+                'name' => trim((string)($s['name'] ?? '')),
+                'className' => trim((string)($s['className'] ?? '')),
+                'majorCode' => trim((string)($s['majorCode'] ?? '')),
+                'status' => trim((string)($s['status'] ?? 'aktif')),
             ]);
+            $inserted++;
         }
         $pdo->commit();
 
-        echo json_encode(['success' => true, 'message' => 'Data siswa berhasil disimpan ke MySQL.']);
+        echo json_encode([
+            'success' => true,
+            'count' => $inserted,
+            'message' => "{$inserted} data siswa berhasil diimpor ke MySQL."
+        ]);
+        exit;
+    }
+
+    // -------------------------------------------------------------
+    // SAVE ALL STUDENTS (FULL SYNC INCLUDING DELETIONS)
+    // -------------------------------------------------------------
+    if ($action === 'save_students' && $method === 'POST') {
+        $body = getJsonInput();
+        $students = $body['students'] ?? $body;
+        if (!is_array($students)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Format data siswa tidak valid.']);
+            exit;
+        }
+
+        $pdo->beginTransaction();
+
+        $normalized = [];
+        $seenNis = [];
+        $incomingIds = [];
+        foreach ($students as $s) {
+            $nis = trim((string)($s['nis'] ?? ''));
+            if ($nis === '') continue;
+            $nisKey = strtolower($nis);
+            if (isset($seenNis[$nisKey])) continue;
+            $seenNis[$nisKey] = true;
+
+            $id = !empty($s['id']) ? trim((string)$s['id']) : ('stu-' . round(microtime(true) * 1000) . '-' . rand(100, 999));
+            $incomingIds[] = $id;
+            $normalized[] = [
+                'id' => $id,
+                'nis' => $nis,
+                'name' => trim((string)($s['name'] ?? '')),
+                'className' => trim((string)($s['className'] ?? '')),
+                'majorCode' => trim((string)($s['majorCode'] ?? '')),
+                'status' => trim((string)($s['status'] ?? 'aktif')),
+            ];
+        }
+
+        // Remove students that are no longer in the list (and their orphan submissions)
+        if (count($incomingIds) === 0) {
+            $pdo->exec("DELETE FROM submissions");
+            $pdo->exec("DELETE FROM students");
+        } else {
+            $placeholders = implode(',', array_fill(0, count($incomingIds), '?'));
+            $delSub = $pdo->prepare("DELETE FROM submissions WHERE studentId NOT IN ($placeholders)");
+            $delSub->execute($incomingIds);
+
+            $delStu = $pdo->prepare("DELETE FROM students WHERE id NOT IN ($placeholders)");
+            $delStu->execute($incomingIds);
+        }
+
+        $upsert = $pdo->prepare("
+            INSERT INTO students (id, nis, name, className, majorCode, status)
+            VALUES (:id, :nis, :name, :className, :majorCode, :status)
+            ON DUPLICATE KEY UPDATE
+                nis = VALUES(nis),
+                name = VALUES(name),
+                className = VALUES(className),
+                majorCode = VALUES(majorCode),
+                status = VALUES(status)
+        ");
+
+        foreach ($normalized as $s) {
+            $upsert->execute($s);
+        }
+
+        $pdo->commit();
+
+        echo json_encode(['success' => true, 'message' => 'Data siswa berhasil disinkronkan ke MySQL.']);
         exit;
     }
 

@@ -16,10 +16,14 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminLoginPage from './pages/AdminLoginPage';
 import {
   db,
+  deleteStudentsFromMySQL,
   fetchDatabaseFromMySQL,
+  importStudentsToMySQL,
   loadInitialDatabase,
   resetAllInMySQL,
   resetSubmissionInMySQL,
+  saveStudentToMySQL,
+  saveStudentsToMySQL,
   saveSubmissionToMySQL,
 } from './utils/storage';
 import Swal from 'sweetalert2';
@@ -78,9 +82,92 @@ export default function App() {
     setData((prev) => ({ ...prev, lpks }));
   };
 
-  const handleSaveStudents = (students) => {
-    db.saveStudents(students);
+  const handleSaveStudents = async (students) => {
+    const res = await saveStudentsToMySQL(students);
+    if (!res?.success) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menyimpan ke MySQL',
+        text: res?.message || 'Perubahan data siswa gagal tersimpan ke database MySQL.',
+        confirmButtonColor: '#dc2626',
+      });
+      return res;
+    }
     setData((prev) => ({ ...prev, students }));
+    return res;
+  };
+
+  const handleSaveSingleStudent = async (student) => {
+    const res = await saveStudentToMySQL(student);
+    if (!res?.success) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menyimpan Siswa',
+        text: res?.message || 'Data siswa gagal disimpan ke database MySQL.',
+        confirmButtonColor: '#dc2626',
+      });
+      return res;
+    }
+    const saved = res.student || student;
+    setData((prev) => {
+      const exists = prev.students.some((s) => s.id === saved.id);
+      const nextStudents = exists
+        ? prev.students.map((s) => (s.id === saved.id ? saved : s))
+        : [saved, ...prev.students];
+      const nextSubmissions = prev.submissions.map((sub) =>
+        sub.studentId === saved.id ? { ...sub, nis: saved.nis } : sub
+      );
+      localStorage.setItem('nepernihon_students_v1', JSON.stringify(nextStudents));
+      localStorage.setItem('nepernihon_submissions_v1', JSON.stringify(nextSubmissions));
+      return { ...prev, students: nextStudents, submissions: nextSubmissions };
+    });
+    return res;
+  };
+
+  const handleDeleteStudents = async (ids) => {
+    const res = await deleteStudentsFromMySQL(ids);
+    if (!res?.success) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menghapus Siswa',
+        text: res?.message || 'Data siswa gagal dihapus dari database MySQL.',
+        confirmButtonColor: '#dc2626',
+      });
+      return res;
+    }
+    const idSet = new Set(ids);
+    setData((prev) => {
+      const nextStudents = prev.students.filter((s) => !idSet.has(s.id));
+      const nextSubmissions = prev.submissions.filter((sub) => !idSet.has(sub.studentId));
+      localStorage.setItem('nepernihon_students_v1', JSON.stringify(nextStudents));
+      localStorage.setItem('nepernihon_submissions_v1', JSON.stringify(nextSubmissions));
+      return { ...prev, students: nextStudents, submissions: nextSubmissions };
+    });
+    return res;
+  };
+
+  const handleImportStudents = async (newStudents) => {
+    const res = await importStudentsToMySQL(newStudents);
+    if (!res?.success) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Import Siswa ke MySQL',
+        text: res?.message || 'Data import gagal disimpan ke database MySQL.',
+        confirmButtonColor: '#dc2626',
+      });
+      return res;
+    }
+    const fresh = await fetchDatabaseFromMySQL();
+    if (fresh?.success && fresh.data) {
+      setData(fresh.data);
+    } else {
+      setData((prev) => {
+        const nextStudents = [...newStudents, ...prev.students];
+        localStorage.setItem('nepernihon_students_v1', JSON.stringify(nextStudents));
+        return { ...prev, students: nextStudents };
+      });
+    }
+    return res;
   };
 
   const handleSaveSettings = (settings) => {
@@ -140,6 +227,9 @@ export default function App() {
           onSavePrograms={handleSavePrograms}
           onSaveLpks={handleSaveLpks}
           onSaveStudents={handleSaveStudents}
+          onSaveSingleStudent={handleSaveSingleStudent}
+          onDeleteStudents={handleDeleteStudents}
+          onImportStudents={handleImportStudents}
           onSaveSettings={handleSaveSettings}
           onResetSubmission={handleResetSubmission}
           onResetDatabase={handleResetDatabase}
@@ -152,6 +242,9 @@ export default function App() {
         expectedPassword={data.settings.adminPassword}
         onLoginSuccess={() => {
           setIsAdminAuthenticated(true);
+          fetchDatabaseFromMySQL().then((res) => {
+            if (res && res.data) setData(res.data);
+          });
           navigate('/masuk-adminlpk');
         }}
       />

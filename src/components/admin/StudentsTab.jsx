@@ -3,11 +3,13 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  CheckSquare,
   Download,
   Edit2,
   FileSpreadsheet,
   FileText,
   Search,
+  Square,
   Trash2,
   Upload,
   UserPlus,
@@ -27,10 +29,15 @@ export default function StudentsTab({
   submissions,
   majors,
   onSaveStudents,
+  onSaveSingleStudent,
+  onDeleteStudents,
+  onImportStudents,
   onSaveMajors,
 }) {
   const [search, setSearch] = useState('');
   const [filterMajor, setFilterMajor] = useState('ALL');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [isSaving, setIsSaving] = useState(false);
 
   // Single Student Add/Edit Modal
   const [showStudentModal, setShowStudentModal] = useState(false);
@@ -62,6 +69,11 @@ export default function StudentsTab({
     [submissions]
   );
 
+  const submittedNisSet = useMemo(
+    () => new Set(submissions.map((s) => String(s.nis || '').trim().toLowerCase())),
+    [submissions]
+  );
+
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return students.filter((s) => {
@@ -74,6 +86,52 @@ export default function StudentsTab({
       );
     });
   }, [students, search, filterMajor]);
+
+  // Keep selectedIds synced with existing students
+  const validSelectedIds = useMemo(() => {
+    const existingIdSet = new Set(students.map((s) => s.id));
+    const next = new Set();
+    selectedIds.forEach((id) => {
+      if (existingIdSet.has(id)) next.add(id);
+    });
+    return next;
+  }, [selectedIds, students]);
+
+  const allFilteredSelected =
+    filteredStudents.length > 0 &&
+    filteredStudents.every((s) => validSelectedIds.has(s.id));
+
+  const someFilteredSelected =
+    filteredStudents.some((s) => validSelectedIds.has(s.id)) && !allFilteredSelected;
+
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        filteredStudents.forEach((s) => next.delete(s.id));
+      } else {
+        filteredStudents.forEach((s) => next.add(s.id));
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllStudents = () => {
+    setSelectedIds(new Set(filteredStudents.map((s) => s.id)));
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
 
   // Single Student Handlers ("bisa juga satu satu")
   const openAddStudent = () => {
@@ -100,8 +158,10 @@ export default function StudentsTab({
     setShowStudentModal(true);
   };
 
-  const handleSaveStudent = (e) => {
+  const handleSaveStudent = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
+
     const cleanNis = form.nis.trim();
     const cleanName = form.name.trim();
     const cleanClass = form.className.trim();
@@ -129,55 +189,154 @@ export default function StudentsTab({
       return;
     }
 
-    if (editingStudent) {
-      const updated = students.map((s) =>
-        s.id === editingStudent.id
-          ? {
-            ...s,
-            nis: cleanNis,
-            name: cleanName,
-            className: cleanClass,
-            majorCode: form.majorCode,
-            status: 'aktif',
-          }
-          : s
-      );
-      onSaveStudents(updated);
-    } else {
-      const newStudent = {
-        id: `stu-${Date.now()}`,
+    const payload = editingStudent
+      ? {
+        ...editingStudent,
+        nis: cleanNis,
+        name: cleanName,
+        className: cleanClass,
+        majorCode: form.majorCode,
+        status: 'aktif',
+      }
+      : {
+        id: `stu-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
         nis: cleanNis,
         name: cleanName,
         className: cleanClass,
         majorCode: form.majorCode,
         status: 'aktif',
       };
-      onSaveStudents([newStudent, ...students]);
-    }
 
-    setShowStudentModal(false);
-    Swal.fire({
-      icon: 'success',
-      title: editingStudent ? 'Data Siswa Diperbarui' : 'Siswa Berhasil Ditambahkan',
-      text: `${cleanName} (${cleanNis}) tersimpan di database siswa Kelas XII.`,
-      timer: 1600,
-      showConfirmButton: false,
-    });
+    setIsSaving(true);
+    try {
+      let res;
+      if (onSaveSingleStudent) {
+        res = await onSaveSingleStudent(payload);
+      } else {
+        const nextList = editingStudent
+          ? students.map((s) => (s.id === editingStudent.id ? payload : s))
+          : [payload, ...students];
+        res = await onSaveStudents(nextList);
+      }
+
+      if (res && res.success === false) return;
+
+      setShowStudentModal(false);
+      Swal.fire({
+        icon: 'success',
+        title: editingStudent ? 'Data Siswa Diperbarui' : 'Siswa Berhasil Ditambahkan',
+        text: `${cleanName} (${cleanNis}) tersimpan permanen di database MySQL.`,
+        timer: 1600,
+        showConfirmButton: false,
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDeleteStudent = async (student) => {
+    const hasSub =
+      submittedStudentIds.has(student.id) ||
+      submittedNisSet.has(String(student.nis || '').trim().toLowerCase());
+
     const res = await Swal.fire({
       icon: 'warning',
       title: 'Hapus Data Siswa?',
-      text: `Hapus ${student.name} (${student.nis}) dari database siswa?`,
+      html: `
+        <div style="font-size:14px;line-height:1.6;">
+          <p>Hapus <strong>${student.name}</strong> (${student.nis}) secara permanen dari database MySQL?</p>
+          ${hasSub ? '<p style="color:#dc2626;margin-top:6px;font-size:12px;">⚠️ Data peminatan yang sudah dipilih oleh siswa ini juga akan ikut terhapus.</p>' : ''}
+        </div>
+      `,
       showCancelButton: true,
-      confirmButtonText: 'Ya, Hapus',
+      confirmButtonText: 'Ya, Hapus Permanen',
       cancelButtonText: 'Batal',
       confirmButtonColor: '#dc2626',
       cancelButtonColor: '#64748b',
     });
     if (!res.isConfirmed) return;
-    onSaveStudents(students.filter((s) => s.id !== student.id));
+
+    setIsSaving(true);
+    try {
+      const apiRes = onDeleteStudents
+        ? await onDeleteStudents([student.id])
+        : await onSaveStudents(students.filter((s) => s.id !== student.id));
+
+      if (apiRes && apiRes.success === false) return;
+
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(student.id);
+        return next;
+      });
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Siswa Dihapus',
+        text: `${student.name} berhasil dihapus dari database MySQL.`,
+        timer: 1400,
+        showConfirmButton: false,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleBulkDeleteSelected = async () => {
+    const idsToDelete = Array.from(validSelectedIds);
+    if (idsToDelete.length === 0) return;
+
+    const selectedStudents = students.filter((s) => validSelectedIds.has(s.id));
+    const submittedCount = selectedStudents.filter(
+      (s) =>
+        submittedStudentIds.has(s.id) ||
+        submittedNisSet.has(String(s.nis || '').trim().toLowerCase())
+    ).length;
+
+    const keptCount = students.length - idsToDelete.length;
+
+    const res = await Swal.fire({
+      icon: 'warning',
+      title: `Hapus ${idsToDelete.length} Data Siswa?`,
+      html: `
+        <div style="text-align:left;font-size:14px;line-height:1.7;">
+          <p>Sebanyak <strong>${idsToDelete.length} siswa</strong> yang dicentang akan dihapus secara permanen dari database MySQL.</p>
+          <p style="color:#0284c7;margin-top:4px;"><strong>${keptCount} siswa</strong> yang tidak dicentang akan tetap aman tersimpan.</p>
+          ${
+            submittedCount > 0
+              ? `<p style="color:#dc2626;margin-top:6px;font-size:12px;">⚠️ ${submittedCount} siswa di antaranya sudah mengisi peminatan; data peminatan mereka juga akan ikut dihapus.</p>`
+              : ''
+          }
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `Ya, Hapus ${idsToDelete.length} Siswa`,
+      cancelButtonText: 'Batal',
+      confirmButtonColor: '#dc2626',
+      cancelButtonColor: '#64748b',
+    });
+
+    if (!res.isConfirmed) return;
+
+    setIsSaving(true);
+    try {
+      const apiRes = onDeleteStudents
+        ? await onDeleteStudents(idsToDelete)
+        : await onSaveStudents(students.filter((s) => !validSelectedIds.has(s.id)));
+
+      if (apiRes && apiRes.success === false) return;
+
+      setSelectedIds(new Set());
+      Swal.fire({
+        icon: 'success',
+        title: `${idsToDelete.length} Siswa Berhasil Dihapus`,
+        text: 'Perubahan telah tersimpan secara permanen di database MySQL.',
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Excel / CSV File Import Handlers
@@ -219,7 +378,8 @@ export default function StudentsTab({
     setParsedResult(result);
   };
 
-  const handleConfirmImport = () => {
+  const handleConfirmImport = async () => {
+    if (isSaving) return;
     if (!parsedResult || parsedResult.validRows.length === 0) {
       Swal.fire({
         icon: 'warning',
@@ -231,26 +391,36 @@ export default function StudentsTab({
     }
 
     const count = parsedResult.validRows.length;
-    onSaveStudents([...parsedResult.validRows, ...students]);
+    setIsSaving(true);
+    try {
+      const apiRes = onImportStudents
+        ? await onImportStudents(parsedResult.validRows)
+        : await onSaveStudents([...parsedResult.validRows, ...students]);
 
-    setShowImportModal(false);
-    setParsedResult(null);
-    setSelectedFileName('');
-    setImportText('');
+      if (apiRes && apiRes.success === false) return;
 
-    Swal.fire({
-      icon: 'success',
-      title: 'Import Siswa Berhasil!',
-      html: `
-        <div style="text-align:left;font-size:14px;line-height:1.7;">
-          <p><strong>${count} siswa Kelas XII</strong> berhasil ditambahkan ke database.</p>
-          ${parsedResult.invalidRows.length > 0
-          ? `<p style="color:#d97706;margin-top:6px;">${parsedResult.invalidRows.length} baris dilewati (karena duplikat atau kolom tidak lengkap).</p>`
-          : ''}
-        </div>
-      `,
-      confirmButtonColor: '#0284c7',
-    });
+      const invalidCount = parsedResult.invalidRows.length;
+      setShowImportModal(false);
+      setParsedResult(null);
+      setSelectedFileName('');
+      setImportText('');
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Import Siswa Berhasil!',
+        html: `
+          <div style="text-align:left;font-size:14px;line-height:1.7;">
+            <p><strong>${count} siswa Kelas XII</strong> berhasil disimpan permanen ke database MySQL.</p>
+            ${invalidCount > 0
+            ? `<p style="color:#d97706;margin-top:6px;">${invalidCount} baris dilewati (karena duplikat atau kolom tidak lengkap).</p>`
+            : ''}
+          </div>
+        `,
+        confirmButtonColor: '#0284c7',
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const resetImportModal = () => {
@@ -292,7 +462,7 @@ export default function StudentsTab({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Kelola daftar siswa Kelas XII SMKN 1 Cirebon. Bisa tambah satu per satu atau import massal via Excel.
+            Kelola daftar siswa Kelas XII SMKN 1 Cirebon. Bisa tambah satu per satu, import massal via Excel, atau hapus massal dengan checkbox.
           </p>
         </div>
 
@@ -334,7 +504,7 @@ export default function StudentsTab({
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Filter, Search & Quick Select-All Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -346,7 +516,7 @@ export default function StudentsTab({
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-4 pl-10 text-xs sm:text-sm text-[#0f172a] outline-none transition focus:border-[#0284c7] focus:bg-white"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={filterMajor}
             onChange={(e) => setFilterMajor(e.target.value)}
@@ -362,8 +532,80 @@ export default function StudentsTab({
               );
             })}
           </select>
+
+          {filteredStudents.length > 0 && (
+            <button
+              type="button"
+              onClick={allFilteredSelected ? handleClearSelection : handleSelectAllStudents}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition cursor-pointer ${
+                allFilteredSelected
+                  ? 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+              }`}
+              title="Centang semua siswa lalu hapus centang pada siswa yang tidak ingin dihapus"
+            >
+              {allFilteredSelected ? (
+                <>
+                  <Square className="h-3.5 w-3.5" />
+                  <span>Batal Pilih Semua</span>
+                </>
+              ) : (
+                <>
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  <span>Pilih Semua ({filteredStudents.length})</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Bulk Delete Action Bar (Shown when 1+ students selected) */}
+      {validSelectedIds.size > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border-2 border-rose-200 bg-rose-50/90 px-4 py-3.5 shadow-xs animate-fade-in-scale">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="rounded-xl bg-rose-100 p-2 text-rose-600 shrink-0">
+              <Trash2 className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs sm:text-sm font-bold text-rose-900">
+                {validSelectedIds.size} dari {students.length} siswa dipilih untuk dihapus
+              </p>
+              <p className="text-[11px] text-rose-700">
+                Hilangkan centang pada siswa yang <strong>tidak ingin dihapus</strong>, lalu klik tombol hapus di samping.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!allFilteredSelected && filteredStudents.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSelectAllStudents}
+                className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+              >
+                Pilih Semua ({filteredStudents.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleClearSelection}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            >
+              Batal Pilih
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handleBulkDeleteSelected}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60 transition cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Hapus Terpilih ({validSelectedIds.size})</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Students Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -371,18 +613,32 @@ export default function StudentsTab({
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
               <tr>
-                <th className="px-5 py-3.5">NIS</th>
-                <th className="px-5 py-3.5">Nama Lengkap</th>
-                <th className="px-5 py-3.5">Kelas</th>
-                <th className="px-5 py-3.5">Jurusan</th>
-                <th className="px-5 py-3.5">Status Peminatan</th>
-                <th className="px-5 py-3.5 text-right">Aksi</th>
+                <th className="w-12 px-4 py-3.5 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someFilteredSelected;
+                    }}
+                    onChange={toggleSelectAllFiltered}
+                    disabled={filteredStudents.length === 0}
+                    aria-label="Pilih semua siswa"
+                    title="Pilih semua siswa yang tampil"
+                    className="h-4 w-4 rounded border-slate-300 accent-rose-600 cursor-pointer"
+                  />
+                </th>
+                <th className="px-4 py-3.5">NIS</th>
+                <th className="px-4 py-3.5">Nama Lengkap</th>
+                <th className="px-4 py-3.5">Kelas</th>
+                <th className="px-4 py-3.5">Jurusan</th>
+                <th className="px-4 py-3.5">Status Peminatan</th>
+                <th className="px-4 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={7} className="px-5 py-10 text-center text-slate-500">
                     <Users className="mx-auto h-8 w-8 text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-600">Tidak ada data siswa yang cocok.</p>
                     <p className="text-xs text-slate-400 mt-0.5">
@@ -392,24 +648,41 @@ export default function StudentsTab({
                 </tr>
               ) : (
                 filteredStudents.map((stu) => {
-                  const hasSubmitted = submittedStudentIds.has(stu.id);
+                  const hasSubmitted =
+                    submittedStudentIds.has(stu.id) ||
+                    submittedNisSet.has(String(stu.nis || '').trim().toLowerCase());
+                  const isSelected = validSelectedIds.has(stu.id);
                   return (
-                    <tr key={stu.id} className="hover:bg-slate-50/70 transition">
-                      <td className="px-5 py-3.5 font-mono font-bold text-[#0f172a] text-xs sm:text-sm">
+                    <tr
+                      key={stu.id}
+                      className={`transition ${
+                        isSelected ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <td className="px-4 py-3.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOne(stu.id)}
+                          aria-label={`Pilih ${stu.name}`}
+                          className="h-4 w-4 rounded border-slate-300 accent-rose-600 cursor-pointer"
+                        />
+                      </td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-[#0f172a] text-xs sm:text-sm">
                         {stu.nis}
                       </td>
-                      <td className="px-5 py-3.5 font-semibold text-[#0f172a] text-xs sm:text-sm">
+                      <td className="px-4 py-3.5 font-semibold text-[#0f172a] text-xs sm:text-sm">
                         {stu.name}
                       </td>
-                      <td className="px-5 py-3.5 text-xs sm:text-sm text-slate-600 font-medium">
+                      <td className="px-4 py-3.5 text-xs sm:text-sm text-slate-600 font-medium">
                         {stu.className}
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <span className="rounded-md bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-[#0284c7]">
                           {stu.majorCode}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         {hasSubmitted ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                             <CheckCircle2 className="h-3 w-3" />
@@ -421,7 +694,7 @@ export default function StudentsTab({
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"

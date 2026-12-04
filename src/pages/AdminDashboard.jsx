@@ -103,6 +103,9 @@ export default function AdminDashboard({
   onSavePrograms,
   onSaveLpks,
   onSaveStudents,
+  onSaveSingleStudent,
+  onDeleteStudents,
+  onImportStudents,
   onSaveSettings,
   onResetSubmission,
   onResetDatabase,
@@ -215,6 +218,9 @@ export default function AdminDashboard({
               submissions={submissions}
               majors={majors}
               onSaveStudents={onSaveStudents}
+              onSaveSingleStudent={onSaveSingleStudent}
+              onDeleteStudents={onDeleteStudents}
+              onImportStudents={onImportStudents}
               onSaveMajors={onSaveMajors}
             />
           )}
